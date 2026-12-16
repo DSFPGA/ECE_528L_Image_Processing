@@ -35,6 +35,60 @@
  *  - ST7735 VCC        (pin 2)   <-->  MSP432 LaunchPad VCC (3.3V)
  *  - ST7735 GND        (pin 1)   <-->  MSP432 LaunchPad GND
  *
+ *
+ * Task 6.1 Breakdown:
+ * @brief When s1 is pressed, cycle between the cat and pikachu images.
+ * When s2 is pressed, display the edge-detected version of the current image
+ *
+ * Initially, the LCD displays the cat image
+ * When s1 is pressed, the function checks the value of uint8_s1_status.
+ * If 0 and S1 is pressed, do the following:
+ *    Display the cat image
+ *    Wait until s1 has stopped being pressed
+ *    Change the value to 1 to prepare for next press
+ * If 0 and S2 is pressed, do the following:
+ *    Call edge_detection_sobel function
+ *    Display edge-detected image of pikachu
+ * If 1 and S1 is pressed, do the following:
+ *    Display the pikachu image
+ *    Wait until s1 has stopped being pressed
+ *    Change the value to 0 to prepare for next press
+ * If 1 and S2 is pressed, do the following:
+ *    Call edge_detection_sobel function
+ *    Display edge-detected image of cat
+ *
+ * @param uint8_s1_status - Tracks how many times s1 has been pressed
+ * @param button_status - indicates which button has been pressed
+ *
+ *  * Task 6.2 Breakdown:
+ * @brief When s1 is pressed, cycle between the cat and pikachu images.
+ * When s2 is pressed, display the edge-detected version of the current image
+ * or display name and favorite color
+ *
+ * Initially, the LCD displays the cat image
+ * When s1 is pressed, the function checks the value of uint8_s1_status and uint8_s2_status.
+ * If uint8_s1_status = 0 and S1 is pressed, do the following:
+ *    Display the cat image
+ *    Wait until s1 has stopped being pressed
+ *    Change the value to 1 to prepare for next press
+ * If uint8_s1_status = 0, uint8_s2_status = 0 and S2 is pressed, do the following:
+ *    Call edge_detection_sobel function
+ *    Display edge-detected image of pikachu
+ * If uint8_s1_status = 1 and S1 is pressed, do the following:
+ *    Display the pikachu image
+ *    Wait until s1 has stopped being pressed
+ *    Change the value to 0 to prepare for next press
+ * If uint8_s1_status = 1, uint8_s2_status = 0, and S2 is pressed, do the following:
+ *    Call edge_detection_sobel function
+ *    Display edge-detected image of cat
+ * If uint8_s2_status = 1 and S2 is pressed, do the following
+ *    Display Dominic Sanqui
+ *    Display the color green
+ *    Wait until s2 has stopped being pressed
+ *
+ * @param uint8_s1_status - Tracks how many times s1 has been pressed
+ * @param uint8_s2_status - Tracks how mnay times s2 has been pressed
+ * @param button_status - indicates which button has been pressed
  */
 
 #include <stdint.h>
@@ -47,6 +101,8 @@
 #include "inc/ST7735.h"
 #include "inc/cat.h"
 #include "inc/Edge_Detection.h"
+#include "inc/pikachu.h"
+
 
 // Values returned by Get_Buttons_Status() (the buttons are active low)
 #define S1_PRESSED          0x10    // P1.1 pressed, P1.4 not pressed
@@ -56,8 +112,15 @@
 #define SHOWING_ORIGINAL    0
 #define SHOWING_EDGES       1
 
+// Task 6.1: Used to store multiple images in the Launchpad
+#define NUMBER_OF_IMAGES 2
+static const uint16_t *images[NUMBER_OF_IMAGES] = {cat, pikachu};
+
 // Edge-detected version of the cat image (128 x 142 x 2 bytes = 36 KB of RAM)
-static uint16_t cat_edges[CAT_WIDTH * CAT_HEIGHT];
+//static uint16_t cat_edges[CAT_WIDTH * CAT_HEIGHT];
+
+// Task 6.1: Used for edge sorbel detection in the Launchpad
+static uint16_t edge_image[CAT_WIDTH * CAT_HEIGHT];
 
 /**
  * @brief Displays a cat-sized image centered on a black screen, with a label at the top.
@@ -195,6 +258,36 @@ void Shapes_Test()
     Clock_Delay1ms(3000);
 }
 
+// Task 6.2: New Function to Display Name and Color
+void Display_Name_And_Color()
+{
+    char first_name[] = "Dominic";
+    char last_name[] = "Sanqui";
+
+    // ST7735_Color565(red, green, blue): each value is from 0 to 255
+    uint16_t favorite_color = ST7735_Color565(0, 255, 0);
+
+    // Upper half (rows 0 to 79): white background
+    ST7735_FillRect(0, 0, ST7735_TFTWIDTH, ST7735_TFTHEIGHT / 2, ST7735_WHITE);
+
+    // Write the first and last name in black, one character at a time
+    for (int i = 0; first_name[i] != '\0'; i++)
+    {
+        ST7735_DrawCharS(4 + (i * 12), 20, first_name[i], ST7735_BLACK,
+        ST7735_WHITE, 2);
+    }
+
+    for (int i = 0; last_name[i] != '\0'; i++)
+    {
+        ST7735_DrawCharS(4 + (i * 12), 44, last_name[i], ST7735_BLACK, ST7735_WHITE,
+        2);
+    }
+
+    // Lower half (rows 80 to 159): favorite color
+    ST7735_FillRect(0, ST7735_TFTHEIGHT / 2, ST7735_TFTWIDTH, ST7735_TFTHEIGHT / 2,
+    favorite_color);
+}
+
 int main(void)
 {
     // Ensure that interrupts are disabled during initialization
@@ -232,8 +325,9 @@ int main(void)
 
     // Main test: Compute the edge-detected image once, and then switch between the
     // original and the edge-detected image with the push buttons
-    printf("Applying Sobel edge detection\n");
-    Edge_Detection_Sobel(cat, cat_edges, CAT_WIDTH, CAT_HEIGHT);
+    // Task 6.1: Comment this out
+    //printf("Applying Sobel edge detection\n");
+    //Edge_Detection_Sobel(cat, cat_edges, CAT_WIDTH, CAT_HEIGHT);
 
     printf("Displaying original image (S1: original, S2: edges)\n");
     Display_Cat_Image(cat, "Current: Original");
@@ -241,10 +335,151 @@ int main(void)
 
     uint8_t showing = SHOWING_ORIGINAL;
 
+    // Task 6.1 and 6.2: Track when S1 or S2 is pressed
+    uint8_t uint8_s1_status = 1;
+    uint8_t uint8_s2_status = 0;
+
     while(1)
     {
         uint8_t button_status = Get_Buttons_Status();
 
+        // Task 6.1: When S1 is pressed, cycle through the images once
+        /*
+        if (button_status == S1_PRESSED)
+        {
+            if (uint8_s1_status == 0)
+            {
+                printf("Cycle to next image\n");
+                Display_Cat_Image(cat, "Current: Original");
+                LED1_Output(0);
+
+                while(button_status == S1_PRESSED)
+                {
+                    button_status = Get_Buttons_Status();
+                }
+
+                uint8_s1_status = 1;
+            }
+
+            else if (uint8_s1_status == 1)
+            {
+                printf("Cycle to next image\n");
+                Display_Cat_Image(pikachu, "Current: Original");
+                LED1_Output(0);
+
+                while(button_status == S1_PRESSED)
+                {
+                    button_status = Get_Buttons_Status();
+                }
+
+                uint8_s1_status = 0;
+            }
+        }
+
+        // Task 6.1: When S2 is pressed, display edges
+        else if (button_status == S2_PRESSED)
+        {
+            // Task 6.1: Call function when S2 is pressed instead of before while loop
+            printf("Applying Sobel edge detection\n");
+            LED1_Output(1);
+
+            if (uint8_s1_status == 1)
+            {
+                Edge_Detection_Sobel(cat, edge_image, CAT_WIDTH, CAT_HEIGHT);
+                Display_Cat_Image(edge_image, "Current: Edges");
+            }
+
+            else if (uint8_s1_status == 0)
+            {
+                Edge_Detection_Sobel(pikachu, edge_image, CAT_WIDTH, CAT_HEIGHT);
+                Display_Cat_Image(edge_image, "Current: Edges");
+            }
+
+            while(button_status == S2_PRESSED)
+            {
+                button_status = Get_Buttons_Status();
+            }
+        }
+        */
+
+
+        // Task 6.2: When S1 is pressed, cycle through the images once
+        if (button_status == S1_PRESSED)
+        {
+            if (uint8_s1_status == 0)
+            {
+                printf("Cycle to next image\n");
+                Display_Cat_Image(cat, "Current: Original");
+                LED1_Output(0);
+
+                while(button_status == S1_PRESSED)
+                {
+                    button_status = Get_Buttons_Status();
+                }
+
+                uint8_s1_status = 1;
+            }
+
+            else if (uint8_s1_status == 1)
+            {
+                printf("Cycle to next image\n");
+                Display_Cat_Image(pikachu, "Current: Original");
+                LED1_Output(0);
+
+                while(button_status == S1_PRESSED)
+                {
+                    button_status = Get_Buttons_Status();
+                }
+
+                uint8_s1_status = 0;
+            }
+
+            uint8_s2_status = 0;
+        }
+
+        // Task 6.2: When S2 is pressed, display edges
+        else if ((button_status == S2_PRESSED) && (uint8_s2_status == 0))
+        {
+            // Task 6.2: Call function when S2 is pressed instead of before while loop
+            printf("Applying Sobel edge detection\n");
+            LED1_Output(1);
+
+            if (uint8_s1_status == 1)
+            {
+                Edge_Detection_Sobel(cat, edge_image, CAT_WIDTH, CAT_HEIGHT);
+                Display_Cat_Image(edge_image, "Current: Edges");
+            }
+
+            else if (uint8_s1_status == 0)
+            {
+                Edge_Detection_Sobel(pikachu, edge_image, CAT_WIDTH, CAT_HEIGHT);
+                Display_Cat_Image(edge_image, "Current: Edges");
+            }
+
+            while(button_status == S2_PRESSED)
+            {
+                button_status = Get_Buttons_Status();
+            }
+
+            uint8_s2_status = 1;
+        }
+
+        // Task 6.2: When S2 is pressed the second time, display name and color
+        else if ((button_status == S2_PRESSED) && (uint8_s2_status == 1))
+        {
+            printf("Applying Name and Favorite Color\n");
+            Display_Name_And_Color();
+
+            while(button_status == S2_PRESSED)
+            {
+                button_status = Get_Buttons_Status();
+            }
+
+            uint8_s2_status = 0;
+        }
+
+        // Original Procedure Code
+        /*
         // If S1 on the MSP432 LaunchPad is pressed,
         // display the original image and only redraw if it is not already shown on the LCD
         if ((button_status == S1_PRESSED) && (showing != SHOWING_ORIGINAL))
@@ -264,6 +499,7 @@ int main(void)
             LED1_Output(1);
             showing = SHOWING_EDGES;
         }
+        */
 
         Clock_Delay1ms(10);
     }
